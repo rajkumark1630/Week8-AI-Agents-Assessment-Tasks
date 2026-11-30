@@ -1,0 +1,409 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Business Operations Agent</title>
+
+<style>
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #0f172a;
+    color: white;
+}
+
+.header {
+    background: #1e293b;
+    padding: 22px;
+    text-align: center;
+}
+
+.header h1 {
+    margin: 0;
+    color: #38bdf8;
+}
+
+.container {
+    max-width: 1100px;
+    margin: 30px auto;
+    padding: 15px;
+}
+
+.card {
+    background: #1e293b;
+    padding: 22px;
+    border-radius: 12px;
+    margin-bottom: 20px;
+}
+
+h2 {
+    color: #38bdf8;
+}
+
+input, textarea {
+    width: 100%;
+    padding: 13px;
+    margin: 10px 0;
+    border: none;
+    border-radius: 7px;
+    background: #334155;
+    color: white;
+}
+
+textarea {
+    min-height: 100px;
+    resize: vertical;
+}
+
+button {
+    padding: 11px 18px;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+    margin: 5px;
+    font-weight: bold;
+}
+
+.start {
+    background: #0284c7;
+    color: white;
+}
+
+.approve {
+    background: #16a34a;
+    color: white;
+}
+
+.reject {
+    background: #dc2626;
+    color: white;
+}
+
+.refresh {
+    background: #475569;
+    color: white;
+}
+
+.step {
+    background: #334155;
+    padding: 14px;
+    margin: 10px 0;
+    border-radius: 7px;
+    overflow-wrap: anywhere;
+}
+
+.status {
+    color: #4ade80;
+    font-weight: bold;
+}
+
+pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+}
+
+@media(max-width:700px) {
+    .grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="header">
+
+<h1>Business Operations Agent</h1>
+
+<p>AI Agent | Security | Human Approval | Audit</p>
+
+</div>
+
+
+<div class="container">
+
+<!-- GOAL -->
+
+<div class="card">
+
+<h2>1. Enter Business Goal</h2>
+
+<input
+id="userId"
+value="user001"
+placeholder="User ID"
+>
+
+<textarea
+id="goal"
+placeholder="Example: Check March sales"
+></textarea>
+
+<button class="start" onclick="startRun()">
+Start Agent
+</button>
+
+<p id="runStatus"></p>
+
+</div>
+
+
+<!-- EXECUTION -->
+
+<div class="grid">
+
+<div class="card">
+
+<h2>2. Agent Steps</h2>
+
+<div id="steps">
+No execution yet.
+</div>
+
+</div>
+
+
+<div class="card">
+
+<h2>3. Pending Approvals</h2>
+
+<button class="refresh" onclick="loadPending()">
+Refresh
+</button>
+
+<div id="pending">
+No pending actions.
+</div>
+
+</div>
+
+</div>
+
+
+<!-- AUDIT -->
+
+<div class="card">
+
+<h2>4. Audit Trail</h2>
+
+<input
+id="auditRunId"
+placeholder="Enter Run ID"
+>
+
+<button class="start" onclick="loadAudit()">
+View Audit
+</button>
+
+<pre id="audit"></pre>
+
+</div>
+
+
+<!-- USAGE -->
+
+<div class="card">
+
+<h2>5. Usage Monitoring</h2>
+
+<button class="refresh" onclick="loadUsage()">
+Refresh Usage
+</button>
+
+<pre id="usage"></pre>
+
+</div>
+
+
+<!-- RESULT -->
+
+<div class="card">
+
+<h2>6. Agent Result</h2>
+
+<pre id="result">Waiting for execution...</pre>
+
+</div>
+
+</div>
+
+
+<script>
+
+let currentRunId = null;
+
+
+async function apiRequest(url, options = {}) {
+
+    const response = await fetch(url, options);
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(
+            data.detail || "Request failed"
+        );
+    }
+
+    return data;
+}
+
+
+
+async function startRun() {
+
+    const user_id =
+        document.getElementById("userId").value;
+
+    const goal =
+        document.getElementById("goal").value;
+
+    if (!user_id.trim() || !goal.trim()) {
+        alert("Enter User ID and Goal");
+        return;
+    }
+
+    document.getElementById("runStatus").textContent =
+        "Agent is working...";
+
+    document.getElementById("steps").textContent =
+        "Waiting for agent response...";
+
+    try {
+
+        const response = await fetch("/agent/run", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                user_id: user_id,
+                goal: goal
+            })
+
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.detail || "Agent execution failed"
+            );
+        }
+
+        currentRunId = data.run_id;
+
+        document.getElementById("auditRunId").value =
+            currentRunId;
+
+        const result = data.result;
+
+        document.getElementById("runStatus").textContent =
+            "Status: " + result.status;
+
+        const stepsContainer =
+            document.getElementById("steps");
+
+        stepsContainer.innerHTML = "";
+
+        (result.steps || []).forEach(step => {
+
+            const div = document.createElement("div");
+
+            div.className = "step";
+
+            const heading = document.createElement("h4");
+
+            heading.textContent =
+                "Step " + step.step;
+
+            const content = document.createElement("pre");
+
+            content.textContent = JSON.stringify(
+                step,
+                null,
+                2
+            );
+
+            div.appendChild(heading);
+            div.appendChild(content);
+
+            stepsContainer.appendChild(div);
+
+        });
+
+        document.getElementById("result").textContent =
+            JSON.stringify(result, null, 2);
+
+        await loadPending();
+        await loadUsage();
+
+    } catch(error) {
+
+        document.getElementById("runStatus").textContent =
+            "Error: " + error.message;
+
+    }
+
+}
+
+
+
+async function loadUsage() {
+
+    try {
+
+        const data = await apiRequest("/usage");
+
+        document.getElementById("usage").textContent =
+            JSON.stringify(data, null, 2);
+
+    } catch(error) {
+
+        alert(error.message);
+
+    }
+
+}
+
+
+function escapeHTML(value) {
+
+    return String(value).replace(
+        /[&<>"']/g,
+        char => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        })[char]
+    );
+
+}
+
+</script>
+
+</body>
+</html>
